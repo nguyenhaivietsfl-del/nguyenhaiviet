@@ -4,7 +4,7 @@
 window.APP_CONFIG = {
   /* URL của Trang GV Hub (Google Apps Script Web App, kết thúc bằng /exec).
      Để trống "" = chế độ chạy thử (chỉ lưu trên trình duyệt, không có đáp án). */
-  API_URL: "https://script.google.com/macros/s/AKfycbw8lYXGcqN-ZGwonRpFpbFkVkc9GSgFCTKgU7xDbjXK-pS86oeKx35xXUyTlE9lg1QzHQ/exec",
+  API_URL: "" /* điền link GV Hub Phát âm (…/exec) */,
 
   DURATION_MIN: 120,         // thời gian làm bài (phút)
   PASS_MARK: 6.0,            // điểm tối thiểu phải đạt (thang 10)
@@ -13,7 +13,7 @@ window.APP_CONFIG = {
   BLOCK_COPY_PASTE: true,    // chặn sao chép / dán / chuột phải trong khi làm bài
   SHOW_KEY_ONLY_WHEN_PASSED: true, // chỉ hiện đáp án khi SV đã đạt ≥ PASS_MARK
 
-  COURSE: "Biên dịch tiếng Anh – SFL-TNU",
+  COURSE: "Phát âm tiếng Anh – SFL-TNU",
   LECTURER: "ThS. Nguyễn Hải Việt",
 
   DEMO_TEACHER_PASSWORD: "gv123" // chỉ dùng ở chế độ chạy thử

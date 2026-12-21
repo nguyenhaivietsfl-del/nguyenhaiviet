@@ -1,4 +1,4 @@
-/* Sound to Speech – dữ liệu câu Đúng/Sai. Tự sinh bởi tools/build-gs.py từ tools/pron_content.py */
+/* Sound to Speech – dữ liệu câu Đúng/Sai. Tự sinh bởi tools/build.py */
 window.EXAM = {
  "id": "PRON-UNITS",
  "title": "Sound to Speech – Luyện tập theo Unit",
