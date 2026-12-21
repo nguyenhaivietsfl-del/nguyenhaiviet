@@ -4,7 +4,7 @@
 window.APP_CONFIG = {
   /* URL của Trang GV Hub (Google Apps Script Web App, kết thúc bằng /exec).
      Để trống "" = chế độ chạy thử (chỉ lưu trên trình duyệt, không có đáp án). */
-  API_URL: "" /* điền link GV Hub Phát âm (…/exec) */,
+  API_URL: "https://script.google.com/macros/s/AKfycbwP7von3eJGMruMCp2ActwNKu6Zqox5KHtRm7efhDAZ-d4JbKx7rTA6ms8M12tYt9-T/exec",
 
   DURATION_MIN: 120,         // thời gian làm bài (phút)
   PASS_MARK: 6.0,            // điểm tối thiểu phải đạt (thang 10)
