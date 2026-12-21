@@ -101,10 +101,27 @@
       });
       var variant = L.qs.map(function () { return rr() < 0.5; });
       S = { phase: "run", lesson: lid, student: stu, sessionId: r.sessionId, startedAt: r.startedAt, attemptNo: r.attemptNo,
-        deadline: Date.now() + L.durationMin * 60000, order: order, variant: variant, idx: 0, qStart: Date.now(), fb: false, answers: {}, leaves: 0, events: [] };
+        liveRow: r.liveRow || 0, deadline: Date.now() + L.durationMin * 60000, order: order, variant: variant, idx: 0, qStart: Date.now(), fb: false, answers: {}, leaves: 0, events: [] };
       logEv("start", L.title + " – lần " + r.attemptNo); persist(); enterRun();
     }).catch(function (e) { alert(e.message); if (btn) { btn.disabled = false; btn.textContent = "Bắt đầu"; } });
   }
+
+  /* ---------- báo cho GV biết đang làm bài (mỗi 30 giây + khi có thay đổi) ---------- */
+  var lastBeat = 0, beatT = null;
+  function beat(status, now) {
+    if (!S || !C.API_URL || C.PREVIEW) return;
+    clearTimeout(beatT);
+    if (!now && Date.now() - lastBeat < 8000) { beatT = setTimeout(function () { beat(status, true); }, 8000); return; }
+    lastBeat = Date.now();
+    var k = counts();
+    try {
+      fetch(C.API_URL, { method: "POST", keepalive: true, headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ action: "beat", appId: E.id, sessionId: S.sessionId, row: S.liveRow, done: k.n, total: lesson(S.lesson).qs.length, correct: k.ok, leaves: S.leaves,
+          status: status || (IS_TEST ? "Đang làm câu " : "Đang luyện câu ") + Math.min(S.idx + 1, lesson(S.lesson).qs.length) }) })
+        .then(function (r) { return r.json(); }).then(function (j) { if (j && j.data && j.data.row && S) S.liveRow = j.data.row; }).catch(function () {});
+    } catch (e) {}
+  }
+  setInterval(function () { if (S && S.phase === "run" && Date.now() - lastBeat > 30000) beat("", true); }, 5000);
 
   /* ---------- làm bài ---------- */
   function enterRun() {
@@ -112,7 +129,7 @@
     show("scr-run");
     $("#exName").textContent = S.student.name;
     $("#exMeta").textContent = S.student.studentId + " · " + (IS_TEST ? L.title : L.title.split(":")[0]) + " · Lần " + S.attemptNo;
-    updLeaves(); clearInterval(tick); tick = setInterval(loop, 200);
+    updLeaves(); clearInterval(tick); tick = setInterval(loop, 200); beat("", true);
     renderQ();
   }
   function cur() { var L = lesson(S.lesson), qi = S.order[S.idx]; return { L: L, q: L.qs[qi], qi: qi, truth: S.variant[qi] }; }
@@ -149,6 +166,7 @@
     after(c);
   }
   function after(c) {
+    beat();
     if (IS_TEST) { S.idx++; S.qStart = Date.now(); persist(); flash(S.answers[c.q.id]); renderQ(); return; }
     S.fb = true; persist(); showFb(c, S.answers[c.q.id]);
   }
@@ -250,10 +268,10 @@
 
   /* ---------- giám sát rời trang ---------- */
   function updLeaves() { var p = $("#leavePill"); p.textContent = (window.innerWidth < 520 ? "⚠ " : "Rời trang: ") + S.leaves + "/" + MAX_LEAVES; p.className = "pill" + (S.leaves >= MAX_LEAVES - 1 ? " bad" : S.leaves ? " warn" : ""); }
-  function away(kind) { if (!S || S.phase !== "run" || awayFrom) return; awayFrom = Date.now(); awayKind = kind; logEv("leave_start", kind); }
+  function away(kind) { if (!S || S.phase !== "run" || awayFrom) return; awayFrom = Date.now(); awayKind = kind; logEv("leave_start", kind); beat("⚠ Rời trang: " + kind, true); }
   function back() { if (!S || S.phase !== "run" || !awayFrom) return; var secs = Math.round((Date.now() - awayFrom) / 1000); awayFrom = null; registerLeave(awayKind + " (" + secs + " giây)"); }
   function registerLeave(desc) {
-    S.leaves++; logEv("leave", desc); updLeaves();
+    S.leaves++; logEv("leave", desc); updLeaves(); beat("Quay lại sau khi rời trang (lần " + S.leaves + ")", true);
     if (S.leaves >= MAX_LEAVES) { voidAttempt(); return; }
     $("#warnText").innerHTML = "Hệ thống ghi nhận bạn đã rời khỏi trang: <b>" + esc(desc) + "</b>.<br>Lần thứ <b>" + S.leaves + "/" + MAX_LEAVES + "</b>. Đồng hồ từng câu vẫn chạy khi bạn rời trang. Đến lần thứ " + MAX_LEAVES + " bài sẽ <b>bị huỷ và phải làm lại từ đầu</b>.";
     $("#mWarn").classList.remove("hidden");

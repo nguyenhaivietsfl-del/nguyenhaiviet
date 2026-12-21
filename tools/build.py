@@ -7,7 +7,7 @@ root = pathlib.Path(__file__).resolve().parent.parent
 def rd(p): return (root / p).read_text(encoding="utf-8")
 sys.path.insert(0, str(root / "tools"))
 import pron_content as PC
-VER = "2"
+VER = "3"
 SITE = "https://nguyenhaivietsfl-del.github.io/nguyenhaiviet/"
 LV = {"NB": 0, "TH": 1, "VD": 2, "VDC": 3}
 rnd = random.Random(20261221)

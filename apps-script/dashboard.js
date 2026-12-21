@@ -25,17 +25,48 @@
       $("#appSel").innerHTML = apps.map(function (a) { return '<option value="' + esc(a.id) + '">' + esc(a.name) + ' (' + a.count + ' bài)</option>'; }).join("");
       renderApps(); renderPreview();
       if (apps.length) selectApp(appId && apps.some(function (a) { return a.id === appId; }) ? appId : apps[0].id);
-      if (!r.settings.claudeKey && !r.settings.openaiKey && !r.settings.geminiKey) { showPanel("pSet"); U.toast("Hãy nhập khoá Claude hoặc OpenAI để bật chấm bằng AI.", 5000); }
+      $("#liveApp").innerHTML = '<option value="">Tất cả ứng dụng</option>' + apps.map(function (a) { return '<option value="' + esc(a.id) + '">' + esc(a.name) + '</option>'; }).join("");
+      loadLive(); setInterval(function () { if (!document.hidden) loadLive(); }, 20000);
+      if (apps.some(function (a) { return a.type === "translation"; }) && !r.settings.claudeKey && !r.settings.openaiKey && !r.settings.geminiKey) { showPanel("pSet"); U.toast("Hãy nhập khoá Claude hoặc OpenAI để bật chấm bằng AI.", 5000); }
     }).catch(function (e) { $("#login").classList.remove("hidden"); $("#loginErr").textContent = e.message; })
       .then(function () { $("#btnLogin").disabled = false; });
   }
 
   /* ---------- tab ---------- */
   function showPanel(id) {
-    ["pSubs", "pPrev", "pApps", "pSet"].forEach(function (p) { $("#" + p).classList.toggle("hidden", p !== id); });
+    ["pSubs", "pLive", "pPrev", "pApps", "pSet"].forEach(function (p) { $("#" + p).classList.toggle("hidden", p !== id); });
+    if (id === "pLive") loadLive();
     Array.prototype.forEach.call(document.querySelectorAll("#hubTabs .tab"), function (b) { b.classList.toggle("on", b.dataset.p === id); });
   }
   Array.prototype.forEach.call(document.querySelectorAll("#hubTabs .tab"), function (b) { b.onclick = function () { showPanel(b.dataset.p); }; });
+
+  /* ---------- sinh viên đang làm bài ---------- */
+  var liveRows = [];
+  function ago(sec) { return sec < 60 ? sec + " giây trước" : sec < 3600 ? Math.round(sec / 60) + " phút trước" : Math.round(sec / 3600) + " giờ trước"; }
+  function loadLive() {
+    gs("hub_live", pw).then(function (list) { liveRows = list; drawLive(); }).catch(function (e) { $("#liveTbl").innerHTML = '<tr><td class="err">' + esc(e.message) + '</td></tr>'; });
+  }
+  function drawLive() {
+    var f = $("#liveApp").value, L = liveRows.filter(function (r) { return !f || r.appId === f; });
+    var on = L.filter(function (r) { return !r.submittedAt && r.idleSec <= 90; }), lost = L.filter(function (r) { return !r.submittedAt && r.idleSec > 90; }), done = L.filter(function (r) { return r.submittedAt; });
+    $("#liveCount").textContent = liveRows.filter(function (r) { return !r.submittedAt && r.idleSec <= 90; }).length || "";
+    $("#liveStats").innerHTML = '<div class="stat"><b style="color:var(--ok)">' + on.length + '</b><span>đang làm</span></div><div class="stat"><b style="color:var(--warn)">' + lost.length +
+      '</b><span>mất kết nối / đã thoát</span></div><div class="stat"><b>' + done.length + '</b><span>vừa nộp</span></div><div class="stat"><b style="color:var(--bad)">' +
+      L.filter(function (r) { return !r.submittedAt && r.leaves; }).length + '</b><span>có rời trang</span></div>';
+    if (!L.length) { $("#liveTbl").innerHTML = '<tr><td class="muted">Hiện chưa có sinh viên nào đang làm bài.</td></tr>'; return; }
+    $("#liveTbl").innerHTML = '<thead><tr><th>Trạng thái</th><th>Họ tên</th><th>Mã SV</th><th>Lớp</th><th>STT</th><th>Ứng dụng · Bài</th><th>Tiến độ</th><th>Đúng</th><th>Rời trang</th><th>Bắt đầu</th><th>Hoạt động cuối</th></tr></thead><tbody>' +
+      on.concat(lost, done).map(function (r) {
+        var st = r.submittedAt ? '<span class="pill ok">✓ Đã nộp</span>' : r.idleSec <= 90 ? '<span class="pill ok">● Đang làm</span>' : '<span class="pill warn">⚠ Không phản hồi</span>';
+        if (!r.submittedAt && /Rời trang/.test(r.status)) st = '<span class="pill bad">⚠ Đang rời trang</span>';
+        var pct = r.total ? Math.round(r.done / r.total * 100) : 0;
+        return '<tr><td>' + st + '</td><td><b>' + esc(r.name) + '</b></td><td>' + esc(r.studentId) + '</td><td class="small">' + esc(r.classCourse) + '</td><td>' + esc(r.stt) + '</td>' +
+          '<td class="small">' + esc(r.app) + (r.lesson ? '<br><b>' + esc(r.lesson) + '</b>' : '') + '</td>' +
+          '<td style="min-width:110px"><div class="small">' + r.done + '/' + r.total + '</div><div class="progress" style="height:6px;border-radius:4px"><i style="width:' + pct + '%"></i></div></td>' +
+          '<td>' + r.correct + '</td><td' + (r.leaves ? ' style="color:var(--bad);font-weight:700"' : '') + '>' + r.leaves + '</td>' +
+          '<td class="small">' + esc(U.fmtDate(r.startedAt)) + '</td><td class="small">' + (r.submittedAt ? esc(U.fmtDate(r.submittedAt)) : ago(r.idleSec)) + '</td></tr>';
+      }).join("") + '</tbody>';
+  }
+  $("#liveApp").onchange = drawLive; $("#btnLive").onclick = loadLive;
 
   /* ---------- ứng dụng ---------- */
   $("#appSel").onchange = function () { selectApp(this.value); };

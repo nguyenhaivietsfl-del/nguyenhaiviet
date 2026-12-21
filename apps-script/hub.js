@@ -8,6 +8,7 @@
 
 var DEFAULT_PASSWORD = "__HUB_PASSWORD__"; /* thay khi build, lấy từ private/hub-config.json */
 var SES_SHEET = "_PhienLamBai", APPS_SHEET = "_UngDung";
+var LIVE_HEAD = ["lesson", "classCourse", "stt", "lastSeen", "done", "total", "correct", "leaves", "status"];
 var COLS = ["id", "submittedAt", "startedAt", "durationMin", "late", "attemptNo", "name", "dob", "studentId", "classCourse", "stt",
   "leaves", "autoSubmitted", "autoReason", "machineScore", "method", "teacherScore", "finalScore", "passed", "teacherComment", "events", "answers", "grading", "lesson"];
 var HEAD_VI = ["ID", "Nộp lúc", "Bắt đầu", "Số phút", "Quá giờ", "Lần làm", "Họ và tên", "Ngày sinh", "Mã SV", "Lớp + Khoá", "STT",
@@ -37,6 +38,7 @@ function doPost(e) {
     else if (a === "progress") data = progress_(app, req);
     else if (a === "grade") data = grade_(app, req);
     else if (a === "ping") data = { ok: true, app: app.id };
+    else if (a === "beat") data = beat_(app, req);
     else throw new Error("Hành động không hợp lệ");
     return out_({ ok: true, data: data });
   } catch (err) {
@@ -130,7 +132,7 @@ function verifyPreview_(tok) {
 }
 function previewAction_(app, req) {
   var a = req.action, now = new Date().toISOString();
-  if (a === "ping") return { ok: true, app: app.id, preview: true };
+  if (a === "ping" || a === "beat") return { ok: true, app: app.id, preview: true };
   if (a === "history") return [];
   if (a === "progress") return { lessons: (app.exam.lessons || []).map(function (l) { return { id: l.id, attempts: 0, best: null, passed: false, unlocked: true }; }) };
   if (a === "start") {
@@ -208,10 +210,12 @@ function start_(app, req) {
   var id = Utilities.getUuid(), now = new Date().toISOString();
   var lock = LockService.getScriptLock(); lock.waitLock(20000);
   try { var ses = sheet_(SES_SHEET, ["sessionId", "appId", "studentId", "name", "startedAt", "used"]), row = ses.getLastRow() + 1;
-    ses.getRange(row, 1, 1, 6).setNumberFormat("@").setValues([[id, app.id, st.studentId, st.name, now, ""]]); }
+    ses.getRange(row, 1, 1, 6).setNumberFormat("@").setValues([[id, app.id, st.studentId, st.name, now, ""]]);
+    if (ses.getRange(1, 7).getValue() !== "lesson") ses.getRange(1, 7, 1, LIVE_HEAD.length).setValues([LIVE_HEAD]);
+    ses.getRange(row, 7, 1, LIVE_HEAD.length).setNumberFormat("@").setValues([[lesson ? lesson.id : "", st.classCourse, st.stt, now, "0", String(liveTotal_(app, lesson)), "0", "0", "Bắt đầu"]]); }
   finally { lock.releaseLock(); }
   var prev = all_(app).filter(function (r) { return r.student.studentId === st.studentId && (!lesson || r.lesson === lesson.id); });
-  return { sessionId: id, startedAt: now, attemptNo: prev.length + 1, passedBefore: prev.some(function (r) { return r.passed; }),
+  return { sessionId: id, liveRow: row, startedAt: now, attemptNo: prev.length + 1, passedBefore: prev.some(function (r) { return r.passed; }),
     durationMin: lesson ? lesson.durationMin : (app.durationMin || 120) };
 }
 
@@ -522,3 +526,43 @@ function grade_(app, req) {
   return withKey_(app, r, list);
 }
 function hub_gradePending(pw, appId, id) { auth_(pw); var r = gradeSaved_(getApp_(appId), id); delete r.answers; return r; }
+
+
+/* ===================== THEO DÕI SINH VIÊN ĐANG LÀM BÀI ===================== */
+function liveTotal_(app, lesson) {
+  if (lesson && lesson.qs) return lesson.qs.length;
+  if (lesson && lesson.items) return lesson.items.length;
+  if (app.exam && app.exam.texts) return app.exam.texts.reduce(function (n, t) { return n + t.segments.length; }, 0);
+  return 0;
+}
+function beat_(app, req) {
+  var ses = sheet_(SES_SHEET, ["sessionId", "appId", "studentId", "name", "startedAt", "used"]);
+  var row = Number(req.row) || 0;
+  if (row < 2 || row > ses.getLastRow() || String(ses.getRange(row, 1).getValue()) !== String(req.sessionId)) {
+    row = 0; var col = ses.getRange(1, 1, ses.getLastRow(), 1).getValues();
+    for (var i = col.length - 1; i >= 1; i--) if (String(col[i][0]) === String(req.sessionId)) { row = i + 1; break; }
+    if (!row) return { ok: false };
+  }
+  ses.getRange(row, 10, 1, 6).setNumberFormat("@").setValues([[new Date().toISOString(), String(Number(req.done) || 0), String(Number(req.total) || 0),
+    String(Number(req.correct) || 0), String(Number(req.leaves) || 0), clean_(req.status, 60)]]);
+  return { ok: true, row: row };
+}
+function hub_live(pw) {
+  auth_(pw);
+  var ss = ss_(), sh = ss.getSheetByName(SES_SHEET); if (!sh || sh.getLastRow() < 2) return [];
+  var names = {}, lessons = {};
+  listApps_().forEach(function (a) { names[a.id] = a.name; (a.exam.lessons || []).forEach(function (l) { lessons[a.id + "|" + l.id] = l.title; }); });
+  var n = sh.getLastRow() - 1, from = Math.max(2, sh.getLastRow() - 1500 + 1);
+  var v = sh.getRange(from, 1, sh.getLastRow() - from + 1, 15).getValues(), now = Date.now(), out = [];
+  v.forEach(function (r) {
+    var started = Date.parse(r[4]), seen = Date.parse(r[9]) || started, used = String(r[5] || "");
+    if (!r[0] || isNaN(started)) return;
+    var idle = (now - seen) / 1000;
+    if (used) { if (now - Date.parse(used) > 20 * 60000) return; }
+    else if (idle > 3 * 3600) return;
+    out.push({ app: names[r[1]] || r[1], appId: r[1], lesson: lessons[r[1] + "|" + r[6]] || r[6] || "", studentId: r[2], name: r[3], classCourse: r[7], stt: r[8],
+      startedAt: String(r[4]), lastSeen: new Date(seen).toISOString(), idleSec: Math.round(idle), done: Number(r[10]) || 0, total: Number(r[11]) || 0,
+      correct: Number(r[12]) || 0, leaves: Number(r[13]) || 0, status: String(r[14] || ""), submittedAt: used });
+  });
+  return out.reverse();
+}

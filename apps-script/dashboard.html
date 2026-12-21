@@ -43,6 +43,7 @@
   <div class="row">
     <div class="hubtabs" id="hubTabs">
       <button class="tab on" data-p="pSubs">Bài nộp</button>
+      <button class="tab" data-p="pLive">🟢 Đang làm bài <b id="liveCount"></b></button>
       <button class="tab" data-p="pPrev">👁 Xem thử</button>
       <button class="tab" data-p="pApps">Ứng dụng</button>
       <button class="tab" data-p="pSet">Cài đặt chấm AI</button>
@@ -97,6 +98,15 @@
   </section>
 
   <!-- ỨNG DỤNG -->
+  <section id="pLive" class="stack hidden">
+    <div class="card">
+      <div class="row"><div><h2 style="margin:0">Sinh viên đang làm bài</h2><div class="muted small">Tự cập nhật mỗi 20 giây · tất cả ứng dụng · gồm cả bài vừa nộp trong 20 phút gần đây</div></div><div class="spacer"></div>
+        <select id="liveApp" style="max-width:260px"><option value="">Tất cả ứng dụng</option></select><button class="btn sm ghost" id="btnLive">↻ Làm mới</button></div>
+      <div class="stats" id="liveStats" style="margin-top:12px"></div>
+      <div class="tablewrap" style="margin-top:12px"><table id="liveTbl"></table></div>
+    </div>
+  </section>
+
   <section id="pApps" class="stack hidden">
     <div class="card">
       <h2>Các ứng dụng đang gửi bài về Hub này</h2>
