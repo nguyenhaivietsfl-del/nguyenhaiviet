@@ -18,7 +18,7 @@ var DEFAULT_MODELS = { claude: "claude-sonnet-5-5", openai: "gpt-4.1-mini", gemi
 /* ===================== TRANG GIẢNG VIÊN ===================== */
 function doGet() {
   return HtmlService.createHtmlOutput(DASHBOARD_HTML)
-    .setTitle("GV Hub – Sound to Speech (Phát âm)")
+    .setTitle("GV Hub – ThS. Nguyễn Hải Việt")
     .addMetaTag("viewport", "width=device-width, initial-scale=1")
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
@@ -57,7 +57,7 @@ function ss_() {
   var p = props_(), id = p.getProperty("SS_ID"), ss = null;
   if (id) { try { ss = SpreadsheetApp.openById(id); } catch (e) { ss = null; } }
   if (!ss) {
-    ss = SpreadsheetApp.create("GV Hub Phát âm – Kết quả Sound to Speech");
+    ss = SpreadsheetApp.create("GV Hub – Kết quả các web luyện tập (Nguyễn Hải Việt)");
     p.setProperty("SS_ID", ss.getId());
   }
   return ss;
