@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trang giảng viên – ThS. Nguyễn Hải Việt</title>
+<link rel="stylesheet" href="css/style.css?v=4">
+<style>.gocard{display:block;text-decoration:none;color:inherit;border:1px solid var(--line);border-radius:14px;padding:18px;background:#fff;margin-top:12px}.gocard:hover{border-color:var(--accent)}</style>
+</head>
+<body>
+<header class="masthead"><div class="wrap"><div class="logo">GV</div><div><div class="t1">Trang giảng viên</div><div class="t2">ThS. Nguyễn Hải Việt · SFL-TNU</div></div></div></header>
+<main class="wrap narrow stack">
+  <div class="card">
+    <h1>👩‍🏫 GV Hub</h1>
+    <p class="muted">Xem bài nộp, điểm, tiến độ và <b>sinh viên đang làm bài theo thời gian thực</b> của tất cả các web luyện tập.</p>
+    <a class="btn" id="hubLink" href="#" target="_top">Mở GV Hub →</a>
+    <p class="muted small" style="margin-top:10px">Đăng nhập bằng mật khẩu giảng viên. Tab <b>🟢 Đang làm bài</b> tự cập nhật mỗi 20 giây.</p>
+  </div>
+  <div class="card">
+    <h3>Các web của sinh viên</h3>
+    <a class="gocard" href="./"><b>📘 Sound to Speech – Luyện phát âm</b><div class="muted small">12 Units × 40 câu Đúng/Sai · 10 đề tổng hợp</div></a>
+    <a class="gocard" href="reading-writing-1/"><b>🌷 Reading Writing 1 – Writing Skills</b><div class="muted small">17 đề viết · 45 phút · AI chấm 5 tiêu chí</div></a>
+  </div>
+</main>
+<script src="js/config.js?v=4"></script>
+<script>document.getElementById("hubLink").href = window.APP_CONFIG.API_URL;</script>
+</body>
+</html>

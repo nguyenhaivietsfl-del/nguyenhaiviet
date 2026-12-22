@@ -36,6 +36,8 @@ window.U = (function () {
   function methodText(m) {
     m = String(m || "");
     if (m === "void") return "Bài bị huỷ do rời trang quá số lần cho phép – không chấm";
+    if (m === "pending") return "Đã lưu bài – chờ chấm (AI / giảng viên)";
+    if (m === "empty") return "Không có bài viết";
     if (m.indexOf("ai") === 0) { var p = m.split(":")[1]; return "Chấm theo tiêu chí bằng AI" + (p ? " (" + (PROV[p] || p) + ")" : "") + ", đối chiếu đáp án"; }
     return "Chấm tự động bằng thuật toán đối chiếu đáp án (ước lượng)";
   }
@@ -118,10 +120,35 @@ window.U = (function () {
     return h.join("");
   }
 
+  var WCRIT = [["grammar", "Grammar"], ["vocab", "Vocabulary & Spelling"], ["organization", "Organization & Unity"], ["task", "Task Achievement"], ["capPunc", "Capitalization & Punctuation"]];
+  function renderWritingResult(r, opts) {
+    opts = opts || {}; var g = r.grading, lt = (window.EXAM && (window.EXAM.lessons || []).filter(function (l) { return l.id === r.lesson; })[0]) || {};
+    var pen = g.penalty || 0, hasT = r.teacherScore !== "" && r.teacherScore != null, pendW = (g.aiPending || g.method === "pending") && !hasT;
+    var h = ['<div class="card"><div class="scorehero"><div class="bigscore ' + (r.passed ? "" : "fail") + '">' + (pendW ? "…" : Number(r.finalScore).toFixed(1)) + '</div><div>',
+      '<div class="muted small">' + esc(r.lesson + " · " + (lt.title || "")) + '</div>',
+      pendW ? '<div class="verdict" style="color:var(--warn)">⏳ ĐANG CHỜ CHẤM (AI / giảng viên)</div>' : '<div class="verdict ' + (r.passed ? "ok" : "fail") + '">' + (r.passed ? "ĐẠT" : "CHƯA ĐẠT") + (g.cefr ? " · CEFR " + esc(g.cefr) : "") + '</div>',
+      '<div>Số từ: <b>' + g.wordCount + '</b> / tối thiểu ' + g.minWords + ' · Vi phạm: <b>' + g.violations + '</b> lần</div>',
+      '<div class="small">' + (g.raw != null ? 'Điểm 5 tiêu chí (TB): <b>' + g.raw + '</b>' + (g.cap < 10 ? ' → giới hạn độ dài: <b>' + g.capped + '</b> <span class="muted">(' + esc(g.capLabel) + ')</span>' : '') + ' · ' : '') +
+        (hasT ? 'Điểm GV chấm: <b>' + r.teacherScore + '</b> · ' : '') + 'Trừ vi phạm: <b>' + (pen ? "−" + pen.toFixed(1) : "0") + '</b> <span class="muted">(lần 1 không trừ; từ lần 2 mỗi lần −0,2)</span></div>',
+      '<div class="muted small">' + esc(r.student.name) + ' · Mã SV ' + esc(r.student.studentId) + ' · Lần ' + r.attemptNo + ' · ' + esc(fmtDate(r.submittedAt)) + ' · ' + r.durationMin + ' phút · ' + esc(methodText(g.method)) + '</div></div></div>'];
+    if (g.criteria) h.push('<div class="kinds">' + WCRIT.map(function (c) { return '<div class="kind"><span>' + c[1] + '</span><b>' + g.criteria[c[0]] + '</b></div>'; }).join("") + '</div>');
+    h.push('</div>');
+    if (r.teacherComment) h.push('<div class="card"><h3>Nhận xét của giảng viên</h3><p>' + esc(r.teacherComment) + '</p></div>');
+    h.push('<div class="card"><h3>Bài viết của ' + (opts.teacher ? "sinh viên" : "bạn") + '</h3><div style="white-space:pre-wrap;line-height:1.7">' + esc((r.answers || {}).text || "") + '</div></div>');
+    if (g.feedback) h.push('<div class="card"><h3>Nhận xét</h3><p style="white-space:pre-wrap">' + esc(g.feedback) + '</p></div>');
+    if (g.errors && g.errors.length) h.push('<div class="card"><h3>Lỗi cần sửa (' + g.errors.length + ')</h3>' + g.errors.map(function (e) {
+      return '<div class="vq bad"><div class="small"><b>' + esc(e.issueType) + '</b></div><div class="small">❌ <s>' + esc(e.original) + '</s></div><div class="small okc">✅ <b>' + esc(e.correction) + '</b></div><div class="small muted">' + esc(e.explanation) + '</div></div>';
+    }).join("") + '</div>');
+    if (g.sample) h.push('<div class="card"><h3>Bài gợi ý (B1 / B1+)</h3><div style="white-space:pre-wrap;line-height:1.7">' + esc(g.sample) + '</div></div>');
+    if (r.events && r.events.length && opts.teacher) h.push('');
+    return h.join("");
+  }
+
   function renderResult(r, opts) {
     if (r.grading && r.grading.method === "void") return '<div class="card"><div class="verdict fail">⛔ BÀI BỊ HUỶ – RỜI TRANG QUÁ SỐ LẦN CHO PHÉP</div><p>' + esc(r.autoReason) + '. Lần làm này không được chấm (0 điểm); sinh viên phải làm lại từ đầu.</p>' +
       '<p class="muted small">' + esc(r.student.name) + ' · Mã SV ' + esc(r.student.studentId) + ' · Lần ' + r.attemptNo + ' · ' + esc(fmtDate(r.submittedAt)) + ' · đã làm ' + r.durationMin + ' phút</p></div>';
     if (r.grading && r.grading.type === "practice") return renderPracticeResult(r, opts);
+    if (r.grading && r.grading.type === "writing") return renderWritingResult(r, opts);
     if (r.grading && r.grading.type === "vocab") return renderVocabResult(r, opts);
     opts = opts || {};
     var C = window.APP_CONFIG, E = window.EXAM, g = r.grading;
@@ -199,5 +226,5 @@ window.U = (function () {
     return h.join("");
   }
 
-  return { renderPracticeResult: renderPracticeResult, renderVocabResult: renderVocabResult, lessonById: lessonById, methodText: methodText, $: $, esc: esc, toast: toast, fmtDate: fmtDate, fmtDob: fmtDob, words: words, renderResult: renderResult, critVal: critVal, CRIT_SHORT: CRIT_SHORT };
+  return { renderWritingResult: renderWritingResult, renderPracticeResult: renderPracticeResult, renderVocabResult: renderVocabResult, lessonById: lessonById, methodText: methodText, $: $, esc: esc, toast: toast, fmtDate: fmtDate, fmtDob: fmtDob, words: words, renderResult: renderResult, critVal: critVal, CRIT_SHORT: CRIT_SHORT };
 })();

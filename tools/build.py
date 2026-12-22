@@ -47,6 +47,16 @@ for app_id, name, title, mode, lessons, page, data, extra in [
     h = PT
     for k, v in dict(extra, ROOT="", LOGO="S", SUB=SUB, BACK="./", BACKTXT="Trang chủ Sound to Speech", DATA=data).items(): h = h.replace("{{" + k + "}}", v)
     (root / page).write_text(h.replace("{{V}}", VER), encoding="utf-8")
+
+# ---------- READING WRITING 1 – Writing Skills ----------
+RW1_TOPICS = json.loads(rd("tools/rw1_topics.json"))
+rw1_lessons = [{"id": t["code"], "title": t["title"], "prompt": t["prompt"], "minWords": t["minWords"], "durationMin": 45} for t in RW1_TOPICS]
+rw1_exam = {"id": "RW1-WRITING", "title": "Reading Writing 1 – Writing Skills", "timeMin": 45, "passMark": 6.0, "openAll": True,
+            "penaltyPerViolation": 0.2, "freeViolations": 1, "lessons": rw1_lessons}
+apps["RW1-WRITING"] = {"id": "RW1-WRITING", "name": "[Viết] Reading Writing 1 – Writing Skills", "type": "writing", "url": SITE + "reading-writing-1/",
+                       "passMark": 6.0, "openAll": True, "durationMin": 45, "exam": rw1_exam, "key": {}}
+(root / "reading-writing-1/rw1-data.js").write_text("/* Reading Writing 1 – danh sách đề. Tự sinh bởi tools/build.py */\nwindow.EXAM = " + json.dumps(rw1_exam, ensure_ascii=False, indent=1) + ";\n", encoding="utf-8")
+
 dash = rd("apps-script/dashboard.html").replace("{{CSS}}", rd("css/style.css")).replace("{{GRADER}}", rd("js/grader.js")) \
     .replace("{{COMMON}}", rd("js/common.js")).replace("{{DASH}}", rd("apps-script/dashboard.js"))
 pw = json.loads(rd("private/hub-config.json"))["password"]

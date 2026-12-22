@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reading Writing 1 – Writing Skills</title>
+<link rel="stylesheet" href="rw1.css?v=1">
+</head>
+<body>
+<div id="warningOverlay" class="warning-overlay hidden">
+  <div class="warning-box">
+    <div class="warn-emoji">⚠️</div>
+    <h1>CẢNH BÁO</h1>
+    <p id="warningReason">Bạn vừa rời khỏi trang luyện viết.</p>
+    <p id="warningCountText"></p>
+    <p>Hệ thống đã ghi nhận nhưng <b>KHÔNG tự nộp bài</b>. Bạn vẫn có thể tiếp tục viết.</p>
+    <button onclick="RW.dismissWarning()">TIẾP TỤC VIẾT ✍️</button>
+  </div>
+</div>
+
+<div class="wrap">
+  <header class="hero">
+    <div>
+      <div class="school">TRƯỜNG NGOẠI NGỮ – ĐẠI HỌC THÁI NGUYÊN</div>
+      <h1>🌷 Reading Writing 1</h1>
+      <p class="subtitle">Writing Skills · ThS. Nguyễn Hải Việt 🌈</p>
+    </div>
+    <div class="nav">
+      <button class="nav-btn active" data-page="writePage">✍️ Viết bài</button>
+      <button class="nav-btn" data-page="historyPage">📚 Bài đã làm</button>
+      <a class="nav-btn" href="../gv.html">👩‍🏫 Giảng viên</a>
+    </div>
+  </header>
+
+  <section id="writePage" class="page">
+    <div id="startCard" class="card pastel">
+      <h2>🌈 Thông tin người học</h2>
+      <div class="grid">
+        <label>Họ và tên<input id="studentName" placeholder="Nguyễn Văn A" autocomplete="name"></label>
+        <label>Ngày, tháng, năm sinh<input id="dob" type="date"></label>
+        <label>Mã sinh viên<input id="studentId" placeholder="DTZ..."></label>
+        <label>Ngành<select id="major"></select></label>
+        <label>Lớp / nhóm<select id="specialization"><option value="">-- Chọn ngành trước --</option></select></label>
+        <label>Khoá<input id="khoa" placeholder="VD: K21"></label>
+        <label>Số thứ tự<select id="stt"></select></label>
+        <label class="wide">Chọn đề<select id="topicCode"></select></label>
+      </div>
+      <div id="topicPreview" class="topic-preview hidden"></div>
+      <div class="notice">
+        ⏰ <b>Thời gian làm bài: 45 phút.</b> Có thể nộp bất kỳ lúc nào; hết 45 phút hệ thống tự nộp.<br>
+        📌 Không rời khỏi trang khi đang viết (chuyển tab, mở ứng dụng khác, thoát toàn màn hình, chia đôi màn hình). Mỗi lần đều bị cảnh báo đỏ và ghi lại.
+        <b>Vi phạm lần 1 không trừ điểm; từ lần thứ 2 trở đi, mỗi lần trừ 0,2 điểm.</b> Điện thoại tự tắt màn hình không tính vi phạm.<br>
+        🔍 Xem lại bài bằng <b>Mã SV + ngày sinh</b> ở mục “Bài đã làm”.
+      </div>
+      <div id="startErr" class="err"></div>
+      <button id="startBtn" class="primary big">BẮT ĐẦU VIẾT 🌸✏️</button>
+    </div>
+
+    <div id="writingArea" class="hidden">
+      <div class="topbar">
+        <div><b id="activeTopic">—</b></div>
+        <div>⏳ <b id="timer">45:00</b></div>
+        <div>Số từ: <b id="wordCount">0</b> / <span id="minWords">—</span></div>
+        <div>Vi phạm: <b id="warningCount">0</b> <span id="penaltyTop" class="muted"></span></div>
+      </div>
+      <div class="workspace">
+        <div class="card prompt-card">
+          <div class="tag">WRITING PROMPT</div>
+          <h2 id="promptTitle"></h2>
+          <p id="promptText"></p>
+          <div class="min-note">Write at least <b id="promptMinWords"></b> words.</div>
+        </div>
+        <div class="card writing-card">
+          <div class="tag pink">YOUR WRITING</div>
+          <textarea id="writingBox" spellcheck="true" placeholder="Start writing here... 🌸"></textarea>
+          <div class="bottom-row">
+            <span id="lengthStatus" class="length-status">Keep writing ✨</span>
+            <button class="submit-btn" id="submitBtn">NỘP BÀI 💌</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="resultArea" class="hidden"></div>
+  </section>
+
+  <section id="historyPage" class="page hidden">
+    <div class="card">
+      <h2>📚 Bài đã làm của tôi</h2>
+      <div class="grid">
+        <label>Mã sinh viên<input id="historyId" placeholder="DTZ..."></label>
+        <label>Ngày sinh<input id="historyDob" type="date"></label>
+      </div>
+      <div id="historyErr" class="err"></div>
+      <button class="primary" id="historyBtn">XEM BÀI</button>
+    </div>
+    <div id="historyList" class="card hidden"></div>
+    <div id="historyDetail" class="hidden"></div>
+  </section>
+</div>
+
+<script src="../js/config.js?v=4"></script>
+<script src="rw1-data.js?v=1"></script>
+<script src="rw1.js?v=1"></script>
+</body>
+</html>

@@ -136,7 +136,7 @@ function previewAction_(app, req) {
   if (a === "history") return [];
   if (a === "progress") return { lessons: (app.exam.lessons || []).map(function (l) { return { id: l.id, attempts: 0, best: null, passed: false, unlocked: true }; }) };
   if (a === "start") {
-    var l = (app.type === "vocab" || app.type === "practice") ? lessonOf_(app, req.lesson) : null;
+    var l = (app.type === "vocab" || app.type === "practice" || app.type === "writing") ? lessonOf_(app, req.lesson) : null;
     return { sessionId: "preview-" + Utilities.getUuid(), startedAt: now, attemptNo: 1, passedBefore: false, durationMin: l ? l.durationMin : (app.durationMin || 120) };
   }
   if (a === "submit") {
@@ -145,6 +145,7 @@ function previewAction_(app, req) {
     var answers = {}, lesson = null, grading;
     if (req.voided) { lesson = (app.type === "vocab" || app.type === "practice") ? lessonOf_(app, req.lesson) : null; grading = { type: app.type, method: "void", items: [], correct: 0, n: 0, percent: 0, total: 0, texts: [] }; }
     else if (app.type === "practice") { lesson = lessonOf_(app, req.lesson); grading = gradePractice_(lesson, req.practice); }
+    else if (app.type === "writing") { lesson = lessonOf_(app, req.lesson); answers = { text: clean_(req.writing, 20000) }; grading = gradeWriting_(app, lesson, answers.text, Number(req.leaves) || 0); }
     else if (app.type === "vocab") { lesson = lessonOf_(app, req.lesson); lesson.items.forEach(function (it) { answers[it.id] = clean_((req.answers || {})[it.id], 300); }); grading = gradeVocab_(app, lesson, answers); }
     else { app.exam.texts.forEach(function (t) { t.segments.forEach(function (sg) { answers[sg.id] = clean_((req.answers || {})[sg.id], 6000); }); }); grading = gradeTranslation_(app, answers, Date.now() + 270000); }
     var dur = Math.round((Date.now() - new Date(req.startedAt)) / 6000) / 10;
@@ -152,7 +153,7 @@ function previewAction_(app, req) {
       attemptNo: 1, student: st, leaves: Number(req.leaves) || 0, autoSubmitted: !!req.autoSubmitted, autoReason: clean_(req.autoReason, 120),
       grading: grading, teacherScore: "", teacherComment: "Bài XEM THỬ của giảng viên – không được lưu.", events: [], answers: answers, preview: true };
     finalOf_(app, rec);
-    if (app.type === "practice") { /* không có đáp án riêng */ }
+    if (app.type === "practice" || app.type === "writing") { /* không có đáp án riêng */ }
     else if (lesson) { var k = {}; lesson.items.forEach(function (it) { k[it.id] = app.key[it.id]; }); rec.key = k; } else rec.key = app.key;
     return rec;
   }
@@ -201,7 +202,7 @@ function subSheet_(app) { var sh = sheet_(app.id, HEAD_VI); return sh; }
 function start_(app, req) {
   var st = cleanStudent_(req.student);
   var lesson = null;
-  if (app.type === "vocab" || app.type === "practice") {
+  if (app.type === "vocab" || app.type === "practice" || app.type === "writing") {
     lesson = lessonOf_(app, req.lesson);
     var prog = progress_(app, { studentId: st.studentId, dob: st.dob, _skipDob: true });
     var me = prog.lessons.filter(function (x) { return x.id === lesson.id; })[0];
@@ -226,6 +227,9 @@ function submit_(app, req) {
     lesson.items.forEach(function (it) { answers[it.id] = clean_((req.answers || {})[it.id], 300); });
   } else if (app.type === "practice") {
     lesson = lessonOf_(app, req.lesson);
+  } else if (app.type === "writing") {
+    lesson = lessonOf_(app, req.lesson);
+    answers = { text: clean_(req.writing, 20000) };
   } else {
     app.exam.texts.forEach(function (t) { t.segments.forEach(function (s) { answers[s.id] = clean_((req.answers || {})[s.id], 6000); }); });
   }
@@ -240,7 +244,7 @@ function submit_(app, req) {
 
   var grading = req.voided ? { type: app.type === "practice" ? "practice" : app.type === "vocab" ? "vocab" : "translation", method: "void", lesson: lesson ? lesson.id : "",
       items: [], correct: 0, n: 0, percent: 0, total: 0, texts: [], feedback: [] }
-    : app.type === "practice" ? gradePractice_(lesson, req.practice) : lesson ? gradeVocab_(app, lesson, answers) : quickTranslation_(app, answers);
+    : app.type === "practice" ? gradePractice_(lesson, req.practice) : app.type === "writing" ? quickWriting_(app, lesson, answers.text, Number(req.leaves) || 0) : lesson ? gradeVocab_(app, lesson, answers) : quickTranslation_(app, answers);
   var limit = lesson ? lesson.durationMin : (app.durationMin || 120);
   var lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
@@ -269,7 +273,7 @@ function history_(app, req) {
 }
 function withKey_(app, r, list) {
   var same = list.filter(function (x) { return (x.lesson || "") === (r.lesson || ""); });
-  if (app.type === "practice") return r;
+  if (app.type === "practice" || app.type === "writing") return r;
   if (r.grading && r.grading.aiPending) return r;          /* điểm tạm tính – chưa mở đáp án */
   if (app.showKeyOnlyWhenPassed === false || same.some(function (x) { return x.passed; })) {
     if (app.type === "vocab") { var k = {}; lessonOf_(app, r.lesson).items.forEach(function (it) { k[it.id] = app.key[it.id]; }); r.key = k; }
@@ -319,6 +323,7 @@ function gradeVocab_(app, lesson, answers) {
 }
 function finalOf_(app, r) {
   var s = (r.teacherScore !== "" && r.teacherScore != null) ? Number(r.teacherScore) : Number(r.grading.total);
+  if (r.grading && r.grading.type === "writing" && r.teacherScore !== "" && r.teacherScore != null) s = Math.max(0, s - (r.grading.penalty || 0));
   r.finalScore = Math.round(s * 10) / 10; r.passed = r.finalScore >= (app.passMark || 6); return r;
 }
 
@@ -514,7 +519,7 @@ function textResult_(t, res) {
 function gradeSaved_(app, id) {
   var f = find_(app, id), r = f.rec;
   if (!r.grading || !r.grading.aiPending) return r;
-  var g = gradeTranslation_(app, r.answers, Date.now() + 270000);
+  var g = app.type === "writing" ? gradeWriting_(app, lessonOf_(app, r.lesson), (r.answers || {}).text, r.leaves) : gradeTranslation_(app, r.answers, Date.now() + 270000);
   var lock = LockService.getScriptLock(); lock.waitLock(30000);
   try { f = find_(app, id); r = f.rec; r.grading = g; finalOf_(app, r); write_(app, r, f.row); }
   finally { lock.releaseLock(); }
@@ -531,6 +536,7 @@ function hub_gradePending(pw, appId, id) { auth_(pw); var r = gradeSaved_(getApp
 /* ===================== THEO DÕI SINH VIÊN ĐANG LÀM BÀI ===================== */
 function liveTotal_(app, lesson) {
   if (lesson && lesson.qs) return lesson.qs.length;
+  if (lesson && lesson.minWords) return lesson.minWords;
   if (lesson && lesson.items) return lesson.items.length;
   if (app.exam && app.exam.texts) return app.exam.texts.reduce(function (n, t) { return n + t.segments.length; }, 0);
   return 0;
@@ -551,7 +557,8 @@ function hub_live(pw) {
   auth_(pw);
   var ss = ss_(), sh = ss.getSheetByName(SES_SHEET); if (!sh || sh.getLastRow() < 2) return [];
   var names = {}, lessons = {};
-  listApps_().forEach(function (a) { names[a.id] = a.name; (a.exam.lessons || []).forEach(function (l) { lessons[a.id + "|" + l.id] = l.title; }); });
+  var types = {};
+  listApps_().forEach(function (a) { names[a.id] = a.name; types[a.id] = a.type; (a.exam.lessons || []).forEach(function (l) { lessons[a.id + "|" + l.id] = l.title; }); });
   var n = sh.getLastRow() - 1, from = Math.max(2, sh.getLastRow() - 1500 + 1);
   var v = sh.getRange(from, 1, sh.getLastRow() - from + 1, 15).getValues(), now = Date.now(), out = [];
   v.forEach(function (r) {
@@ -560,9 +567,105 @@ function hub_live(pw) {
     var idle = (now - seen) / 1000;
     if (used) { if (now - Date.parse(used) > 20 * 60000) return; }
     else if (idle > 3 * 3600) return;
-    out.push({ app: names[r[1]] || r[1], appId: r[1], lesson: lessons[r[1] + "|" + r[6]] || r[6] || "", studentId: r[2], name: r[3], classCourse: r[7], stt: r[8],
+    out.push({ app: names[r[1]] || r[1], appId: r[1], type: types[r[1]] || "", lesson: lessons[r[1] + "|" + r[6]] || r[6] || "", studentId: r[2], name: r[3], classCourse: r[7], stt: r[8],
       startedAt: String(r[4]), lastSeen: new Date(seen).toISOString(), idleSec: Math.round(idle), done: Number(r[10]) || 0, total: Number(r[11]) || 0,
       correct: Number(r[12]) || 0, leaves: Number(r[13]) || 0, status: String(r[14] || ""), submittedAt: used });
   });
   return out.reverse();
+}
+
+
+/* ===================== BÀI VIẾT (Reading Writing 1) ===================== */
+function countWords_(s) { var t = String(s || "").trim(); return t ? t.split(/\s+/).filter(Boolean).length : 0; }
+function round1_(n) { return Math.round(Number(n) * 10) / 10; }
+function violationPenalty_(n) { n = Number(n) || 0; return n >= 2 ? round1_((n - 1) * (WRITING_RULES.penaltyPerViolation)) : 0; }
+var WRITING_RULES = { penaltyPerViolation: 0.2, freeViolations: 1 };
+function lengthPolicy_(wc, minWords) {
+  var ratio = minWords > 0 ? wc / minWords : 1;
+  if (wc === 0) return { cap: 0, label: "Không có bài viết" };
+  if (ratio < 0.5) return { cap: 4, label: "Thiếu nhiều số từ (<50% yêu cầu) – điểm tối đa 4,0" };
+  if (ratio < 0.8) return { cap: 5, label: "Thiếu số từ (50–79% yêu cầu) – điểm tối đa 5,0" };
+  if (ratio < 1) return { cap: 6, label: "Chưa đủ số từ tối thiểu (80–99%) – điểm tối đa 6,0" };
+  return { cap: 10, label: "Đủ số từ tối thiểu" };
+}
+function inferCefr_(n) { n = Number(n); return n >= 8.5 ? "B1+" : n >= 7 ? "B1" : n >= 5.5 ? "A2+" : "A2"; }
+function quickWriting_(app, lesson, text, leaves) {
+  var wc = countWords_(text), pen = violationPenalty_(leaves);
+  return { type: "writing", method: wc ? "pending" : "empty", lesson: lesson.id, wordCount: wc, minWords: lesson.minWords, violations: Number(leaves) || 0, penalty: pen,
+    criteria: null, raw: null, cap: lengthPolicy_(wc, lesson.minWords).cap, capLabel: lengthPolicy_(wc, lesson.minWords).label,
+    total: 0, cefr: "", feedback: wc ? "Bài đã được lưu, đang chờ AI chấm." : "Không có bài viết.", errors: [], sample: "", aiPending: wc > 0 && hasAIKey_(), texts: [] };
+}
+function writingPrompt_(lesson, text, wc) {
+  var ratio = lesson.minWords ? Math.round(wc / lesson.minWords * 100) : 100;
+  return [
+    "You are a STRICT university paragraph-writing examiner for Reading Writing 1 at the School of Foreign Languages – Thai Nguyen University.",
+    "", "STUDENT TASK", "Topic: " + lesson.title, "Prompt: " + lesson.prompt, "Minimum length: " + lesson.minWords + " words",
+    "Actual length: " + wc + " words (" + ratio + "% of the minimum)", "Student text:", text || "", "",
+    "SCORING SCALE", "Score each criterion as an INTEGER from 1 to 10. Be strict. Do not reward length alone. Do not invent content that is not present.", "",
+    "COURSE RUBRIC", "",
+    "1) GRAMMAR USE – Level A2",
+    "9–10: Perfect/great use of grammar with almost no or very few mistakes; high-level sentence structure appropriate to the level.",
+    "7–8: Good use of grammar with a few mistakes; a few problems with sentence structure.",
+    "5–6: Appropriate grammar with some mistakes that may make some parts hard to understand.",
+    "3–4: Grammar is used but mistakes sometimes make the text hard to follow; many sentence-structure problems.",
+    "1–2: Poor grammar use, inappropriate to the level; many sentence-structure problems causing considerable strain.", "",
+    "2) VOCABULARY & SPELLING – Level A2",
+    "9–10: Wide range of vocabulary; new vocabulary used in correct context, meaning and form with almost no mistakes; almost no spelling errors affecting fluency.",
+    "7–8: Good range; occasional wrong context/meaning/form; a few spelling mistakes that do not obscure meaning.",
+    "5–6: Appropriate vocabulary with some meaning/form mistakes; repetition; some spelling errors that sometimes make the text harder to follow.",
+    "3–4: Limited range; excessive repetition; context/form problems; many spelling mistakes that strain the reader.",
+    "1–2: Very little appropriate vocabulary; heavy repetition; wrong context/meaning/form obscures meaning; spelling errors severely strain the reader.", "",
+    "3) ORGANIZATION & UNITY",
+    "9–10: Logical organization, easy to understand; original topic sentence; clear transitions; coherent supporting ideas; no irrelevant sentences.",
+    "7–8: Logical organization and generally easy to follow; good topic sentence and supporting ideas; a few flow problems; minor irrelevance tolerated.",
+    "5–6: Flow is sometimes unclear; topic sentence is problematic; supporting ideas may lack focus; some irrelevance makes the text harder to follow.",
+    "3–4: Very poor organization; many irrelevant sentences; poor topic sentence; supporting ideas poorly organized.",
+    "1–2: No organization; unclear/no topic sentence or supporting ideas; transitions make little sense.", "",
+    "4) TASK ACHIEVEMENT",
+    "9–10: Fully addresses the chosen topic, develops a clear main idea with relevant and sufficiently extended supporting details, and meets the required length.",
+    "7–8: Addresses the task effectively and develops the topic with relevant supporting ideas; minor gaps may remain.",
+    "5–6: Addresses most of the task but development is limited, uneven or occasionally unfocused.",
+    "3–4: Many parts are missing; main idea/support is weak or incomplete.",
+    "1–2: Does not address most of the task; no clear topic sentence and little/no relevant support.", "",
+    "5) CAPITALIZATION & PUNCTUATION",
+    "9–10: Nearly flawless capitalization and punctuation; consistently supports readability.",
+    "7–8: Only a few minor problems that do not affect readability.",
+    "5–6: Generally appropriate; some errors but meaning remains clear.",
+    "3–4: Several problems that sometimes make parts hard to follow.",
+    "1–2: Frequent serious problems that obscure meaning.", "",
+    "STRICT LENGTH POLICY", "The web server independently caps the FINAL score:",
+    "- less than 50% of the minimum length: final score cannot exceed 4.0/10;", "- 50–79%: cannot exceed 5.0/10;", "- 80–99%: cannot exceed 6.0/10;",
+    "- meets/exceeds minimum: no length cap.", "So judge the actual quality honestly, but do not ignore underlength in Task Achievement.", "",
+    "ERROR CORRECTION", "List genuine errors only. Keep the student's intended meaning.",
+    "For each error return the exact original wording, a minimal correction, issue type, and concise Vietnamese explanation.", "",
+    "ABILITY-MATCHED SAMPLE", "Create ONE sample paragraph answering the same topic.", "Target CEFR must be B1 or B1+ only.",
+    "Make it realistically about 0.5 point higher than the student's final level, not an unrealistic advanced essay.",
+    "If the student's score is low, keep grammar/vocabulary accessible. Do not exceed B1+.",
+    "Respect the required minimum length and keep the sample concise enough for a first-year student to copy into a notebook.", "",
+    "Return ONLY valid JSON:",
+    '{"criteria":{"grammar":1,"vocab":1,"organization":1,"task":1,"capPunc":1},"cefr":"A2|A2+|B1|B1+","overallFeedback":"Vietnamese concise feedback",' +
+    '"sentenceErrors":[{"original":"...","correction":"...","issueType":"Grammar|Vocabulary|Spelling|Organization|Punctuation|Capitalization","explanation":"..."}],"sampleAnswer":"..."}'
+  ].join("\n");
+}
+function clampScore_(v) { var n = Number(v); if (!isFinite(n)) return 1; return Math.max(1, Math.min(10, Math.round(n))); }
+function gradeWriting_(app, lesson, text, leaves) {
+  var g = quickWriting_(app, lesson, text, leaves);
+  if (!g.wordCount) { g.aiPending = false; return g; }
+  if (!hasAIKey_()) { g.aiPending = false; g.method = "pending"; g.feedback = "Chưa cài khoá AI trong GV Hub – giảng viên sẽ chấm tay."; return g; }
+  var res = null;
+  try { res = callAI_(writingPrompt_(lesson, text, g.wordCount)); } catch (e) { g.aiPending = true; g.feedback = "AI chưa chấm được (" + e.message + "). Giảng viên sẽ chấm lại."; return g; }
+  var o = res.json || {}, c = o.criteria || {};
+  var crit = { grammar: clampScore_(c.grammar), vocab: clampScore_(c.vocab), organization: clampScore_(c.organization), task: clampScore_(c.task), capPunc: clampScore_(c.capPunc) };
+  var raw = round1_((crit.grammar + crit.vocab + crit.organization + crit.task + crit.capPunc) / 5);
+  var capped = round1_(Math.min(raw, g.cap));
+  g.criteria = crit; g.raw = raw; g.capped = capped;
+  g.total = Math.max(0, round1_(capped - g.penalty));
+  g.cefr = /^(A2\+?|B1\+?)$/.test(String(o.cefr || "")) ? String(o.cefr) : inferCefr_(capped);
+  g.feedback = String(o.overallFeedback || "").slice(0, 3000);
+  g.errors = (Array.isArray(o.sentenceErrors) ? o.sentenceErrors : []).slice(0, 40).map(function (x) {
+    return { original: clean_(x.original, 400), correction: clean_(x.correction, 400), issueType: clean_(x.issueType, 30), explanation: clean_(x.explanation, 400) };
+  });
+  g.sample = String(o.sampleAnswer || "").slice(0, 4000);
+  g.method = "ai:" + res.provider; g.aiPending = false;
+  return g;
 }

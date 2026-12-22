@@ -54,15 +54,15 @@
       '</b><span>mất kết nối / đã thoát</span></div><div class="stat"><b>' + done.length + '</b><span>vừa nộp</span></div><div class="stat"><b style="color:var(--bad)">' +
       L.filter(function (r) { return !r.submittedAt && r.leaves; }).length + '</b><span>có rời trang</span></div>';
     if (!L.length) { $("#liveTbl").innerHTML = '<tr><td class="muted">Hiện chưa có sinh viên nào đang làm bài.</td></tr>'; return; }
-    $("#liveTbl").innerHTML = '<thead><tr><th>Trạng thái</th><th>Họ tên</th><th>Mã SV</th><th>Lớp</th><th>STT</th><th>Ứng dụng · Bài</th><th>Tiến độ</th><th>Đúng</th><th>Rời trang</th><th>Bắt đầu</th><th>Hoạt động cuối</th></tr></thead><tbody>' +
+    $("#liveTbl").innerHTML = '<thead><tr><th>Trạng thái</th><th>Họ tên</th><th>Mã SV</th><th>Lớp</th><th>STT</th><th>Ứng dụng · Bài</th><th>Tiến độ</th><th>Đúng</th><th>Vi phạm / rời trang</th><th>Bắt đầu</th><th>Hoạt động cuối</th></tr></thead><tbody>' +
       on.concat(lost, done).map(function (r) {
         var st = r.submittedAt ? '<span class="pill ok">✓ Đã nộp</span>' : r.idleSec <= 90 ? '<span class="pill ok">● Đang làm</span>' : '<span class="pill warn">⚠ Không phản hồi</span>';
         if (!r.submittedAt && /Rời trang/.test(r.status)) st = '<span class="pill bad">⚠ Đang rời trang</span>';
         var pct = r.total ? Math.round(r.done / r.total * 100) : 0;
         return '<tr><td>' + st + '</td><td><b>' + esc(r.name) + '</b></td><td>' + esc(r.studentId) + '</td><td class="small">' + esc(r.classCourse) + '</td><td>' + esc(r.stt) + '</td>' +
           '<td class="small">' + esc(r.app) + (r.lesson ? '<br><b>' + esc(r.lesson) + '</b>' : '') + '</td>' +
-          '<td style="min-width:110px"><div class="small">' + r.done + '/' + r.total + '</div><div class="progress" style="height:6px;border-radius:4px"><i style="width:' + pct + '%"></i></div></td>' +
-          '<td>' + r.correct + '</td><td' + (r.leaves ? ' style="color:var(--bad);font-weight:700"' : '') + '>' + r.leaves + '</td>' +
+          '<td style="min-width:110px"><div class="small">' + r.done + '/' + r.total + (r.type === "writing" ? " từ" : " câu") + '</div><div class="progress" style="height:6px;border-radius:4px"><i style="width:' + pct + '%"></i></div></td>' +
+          '<td>' + (r.type === "writing" ? "–" : r.correct) + '</td><td' + (r.leaves ? ' style="color:var(--bad);font-weight:700"' : '') + '>' + r.leaves + '</td>' +
           '<td class="small">' + esc(U.fmtDate(r.startedAt)) + '</td><td class="small">' + (r.submittedAt ? esc(U.fmtDate(r.submittedAt)) : ago(r.idleSec)) + '</td></tr>';
       }).join("") + '</tbody>';
   }
@@ -74,7 +74,7 @@
     appId = id; $("#appSel").value = id;
     gs("hub_appMeta", pw, id).then(function (m) {
       meta = m; window.EXAM = m.exam; window.APP_CONFIG.PASS_MARK = m.passMark; window.APP_CONFIG.VOCAB_PASS_MARK = m.passMark; window.APP_CONFIG.DURATION_MIN = m.durationMin;
-      var isV = m.type === "vocab" || m.type === "practice";
+      var isV = m.type === "vocab" || m.type === "practice" || m.type === "writing";
       $("#fLessonBox").classList.toggle("hidden", !isV); $("#progCard").classList.toggle("hidden", !isV);
       $("#fLesson").innerHTML = '<option value="">Tất cả</option>' + (isV ? m.exam.lessons.map(function (l) { return '<option value="' + l.id + '">' + esc(l.title.split(" – ")[0]) + '</option>'; }).join("") : "");
       $("#subsTitle").textContent = "Bài nộp – " + m.name; loadRows();
@@ -90,7 +90,7 @@
   function renderPreview() {
     $("#prevList").innerHTML = apps.map(function (a, i) {
       return '<div class="lesson"><div class="num">' + (i + 1) + '</div><div class="info"><b>' + esc(a.name) + '</b><div class="muted small">' +
-        (a.type === "practice" ? "Luyện từ vựng & cấu trúc – nhiều dạng bài" : a.type === "vocab" ? "Bài từ vựng – chấm theo đáp án" : "Bài dịch – chấm bằng AI theo tiêu chí") + '</div></div>' +
+        (a.type === "writing" ? "Bài viết đoạn văn – AI chấm 5 tiêu chí, trừ vi phạm từ lần 2" : a.type === "practice" ? "Luyện từ vựng & cấu trúc – nhiều dạng bài" : a.type === "vocab" ? "Bài từ vựng – chấm theo đáp án" : "Bài dịch – chấm bằng AI theo tiêu chí") + '</div></div>' +
         '<div class="row" style="gap:6px">' + (a.url ? '<button class="btn sm" data-try="' + esc(a.id) + '">Làm thử như SV ↗</button>' : '') +
         '<button class="btn sm ghost" data-key="' + esc(a.id) + '">Xem đề &amp; đáp án</button></div></div>';
     }).join("");
@@ -110,7 +110,11 @@
     $("#keyBox").innerHTML = '<div class="spinner"></div>'; $("#mKey").classList.remove("hidden");
     gs("hub_appKey", pw, id).then(function (d) {
       var h = ['<div class="row"><h2 style="margin:0">' + esc(d.name) + '</h2><div class="spacer"></div><button class="btn sm ghost" onclick="window.print()">In</button><button class="btn sm ghost" id="kClose">Đóng ✕</button></div>'];
-      if (d.type === "practice" && d.exam.lessons[0] && d.exam.lessons[0].qs) {
+      if (d.type === "writing") {
+        h.push('<p class="muted small">Thời gian ' + (d.exam.timeMin || 45) + ' phút/bài · Vi phạm lần 1 không trừ, từ lần 2 mỗi lần trừ 0,2 điểm · Giới hạn điểm khi thiếu số từ: &lt;50% → 4,0; 50–79% → 5,0; 80–99% → 6,0.</p>');
+        h.push('<div class="tablewrap"><table><thead><tr><th>Mã đề</th><th>Đề bài</th><th>Yêu cầu</th><th>Số từ tối thiểu</th></tr></thead><tbody>' + d.exam.lessons.map(function (l) {
+          return '<tr><td>' + esc(l.id) + '</td><td><b>' + esc(l.title) + '</b></td><td>' + esc(l.prompt) + '</td><td>' + l.minWords + '</td></tr>'; }).join("") + '</tbody></table></div>');
+      } else if (d.type === "practice" && d.exam.lessons[0] && d.exam.lessons[0].qs) {
         var LVN = { NB: "Nhận biết", TH: "Thông hiểu", VD: "Vận dụng", VDC: "Vận dụng cao" };
         d.exam.lessons.forEach(function (l) {
           h.push('<h3 style="margin-top:18px">' + esc(l.title) + ' <span class="muted small">· ' + l.qs.length + ' câu Đúng/Sai · ' + (d.exam.secPerQ || 20) + ' giây/câu</span></h3>');
@@ -309,12 +313,14 @@
         kv("Rời trang", r.leaves + " lần") + kv("Cách nộp", r.autoSubmitted ? "Tự động – " + r.autoReason : "SV tự nộp") + '</dl></div>');
       h.push('<h3 style="margin-top:14px">Nhật ký giám sát</h3><div class="evlog">' + ((r.events || []).map(function (e) { return esc(U.fmtDate(e.t) + "  " + e.type + "  " + (e.detail || "")); }).join("\n") || "(trống)") + '</div>');
       h.push('<div class="card" style="margin-top:14px;background:var(--accent-2);box-shadow:none"><h3>Điều chỉnh điểm của giảng viên</h3>' +
-        '<div class="grid2"><div class="field"><label for="tScore">Điểm GV (để trống = dùng điểm máy ' + r.grading.total + ')</label><input type="number" id="tScore" min="0" max="10" step="0.1" value="' + esc(r.teacherScore) + '"></div>' +
+        '<div class="grid2"><div class="field"><label for="tScore">' + (r.grading.type === "writing" ? 'Điểm bài viết GV chấm (hệ thống tự trừ vi phạm ' + (r.grading.penalty || 0) + '; để trống = dùng điểm AI ' + r.grading.total + ')' : 'Điểm GV (để trống = dùng điểm máy ' + r.grading.total + ')') + '</label><input type="number" id="tScore" min="0" max="10" step="0.1" value="' + esc(r.teacherScore) + '"></div>' +
         '<div class="field"><label for="tComment">Nhận xét gửi SV</label><textarea id="tComment" rows="3">' + esc(r.teacherComment || "") + '</textarea></div></div>' +
         '<div class="row"><button class="btn" id="tSave">Lưu điểm &amp; nhận xét</button><div class="spacer"></div><button class="btn sm danger" id="tDel">Xoá bài nộp này</button></div></div>');
+      if (r.grading.type === "writing" && r.grading.aiPending) h.push('<div class="row" style="margin-top:10px"><button class="btn sm" id="tRegrade">🤖 Chấm AI bài này</button></div>');
       h.push('<div style="margin-top:14px" class="stack">' + U.renderResult(r, { teacher: true }) + '</div>');
       $("#detailBox").innerHTML = h.join("");
       $("#dClose").onclick = closeDetail;
+      if ($("#tRegrade")) $("#tRegrade").onclick = function () { this.disabled = true; this.textContent = "Đang chấm…"; gs("hub_gradePending", pw, appId, id).then(function () { openDetail(id); loadRows(); }).catch(function (e) { U.toast(e.message); }); };
       $("#tSave").onclick = function () {
         var v = $("#tScore").value.trim();
         if (v !== "" && (isNaN(+v) || +v < 0 || +v > 10)) { U.toast("Điểm phải từ 0 đến 10"); return; }
